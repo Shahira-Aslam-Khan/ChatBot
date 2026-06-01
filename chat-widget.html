@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RAG Chat Widget Demo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  /* ── Page styles (your existing site's content) ── */
+  body {
+    margin: 0;
+    font-family: 'DM Sans', sans-serif;
+    background: #f5f4f0;
+    color: #1a1a1a;
+    min-height: 100vh;
+  }
+
+  .page-demo {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 60px 32px;
+  }
+
+  .page-demo h1 {
+    font-family: 'Instrument Serif', serif;
+    font-style: italic;
+    font-size: 38px;
+    font-weight: 400;
+    margin-bottom: 16px;
+    letter-spacing: -0.5px;
+  }
+
+  .page-demo p {
+    font-size: 16px;
+    line-height: 1.75;
+    color: #555;
+    margin-bottom: 16px;
+  }
+
+  .page-demo hr {
+    border: none;
+    border-top: 1px solid #ddd;
+    margin: 32px 0;
+  }
+
+  .demo-note {
+    background: #fff;
+    border: 1px solid #e0e0d8;
+    border-radius: 12px;
+    padding: 18px 22px;
+    font-size: 14px;
+    color: #666;
+  }
+
+  .demo-note strong { color: #333; }
+
+  /* ═══════════════════════════════════════════
+     CHAT WIDGET — embed this snippet anywhere
+  ═══════════════════════════════════════════ */
+
+  :root {
+    --w-bg: #0e0e10;
+    --w-surface: #16161a;
+    --w-surface2: #1c1c22;
+    --w-border: rgba(255,255,255,0.08);
+    --w-border2: rgba(255,255,255,0.16);
+    --w-text: #f0ede8;
+    --w-muted: #888880;
+    --w-accent: #c8f564;
+    --w-accent-dim: rgba(200,245,100,0.12);
+    --w-accent-glow: rgba(200,245,100,0.3);
+    --w-user-bg: #26262c;
+    --w-tag-web: rgba(100,200,245,0.15);
+    --w-tag-web-text: #64c8f5;
+    --w-tag-pdf: rgba(245,160,100,0.15);
+    --w-tag-pdf-text: #f5a064;
+    --w-font-body: 'DM Sans', sans-serif;
+    --w-font-serif: 'Instrument Serif', serif;
+    --w-font-mono: 'DM Mono', monospace;
+    --w-radius: 20px;
+    --w-shadow: 0 24px 64px rgba(0,0,0,0.35), 0 4px 16px rgba(0,0,0,0.2);
+  }
+
+  /* ── Launcher button ── */
+  #chatLauncher {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    z-index: 9998;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: var(--w-accent);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 20px rgba(200,245,100,0.4), 0 2px 8px rgba(0,0,0,0.2);
+    transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.2s;
+    outline: none;
+  }
+
+  #chatLauncher:hover {
+    transform: scale(1.08);
+    box-shadow: 0 6px 28px rgba(200,245,100,0.5), 0 2px 8px rgba(0,0,0,0.2);
+  }
+
+  #chatLauncher:active { transform: scale(0.96); }
+
+  #chatLauncher .icon-chat,
+  #chatLauncher .icon-close {
+    position: absolute;
+    transition: opacity 0.2s, transform 0.25s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  #chatLauncher .icon-close {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+
+  #chatLauncher.open .icon-chat {
+    opacity: 0;
+    transform: rotate(90deg) scale(0.6);
+  }
+
+  #chatLauncher.open .icon-close {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+
+  /* Unread badge */
+  #launcherBadge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 18px;
+    height: 18px;
+    background: #f56464;
+    border-radius: 50%;
+    border: 2px solid #f5f4f0;
+    font-size: 10px;
+    font-family: var(--w-font-mono);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    opacity: 0;
+    transform: scale(0);
+    transition: opacity 0.2s, transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  #launcherBadge.visible {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* ── Widget window ── */
+  #chatWidget {
+    position: fixed;
+    bottom: 100px;
+    right: 28px;
+    z-index: 9999;
+    width: 400px;
+    height: 580px;
+    max-height: calc(100vh - 120px);
+    background: var(--w-bg);
+    border-radius: var(--w-radius);
+    box-shadow: var(--w-shadow);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--w-border2);
+
+    /* Closed state */
+    opacity: 0;
+    transform: translateY(20px) scale(0.95);
+    pointer-events: none;
+    transform-origin: bottom right;
+    transition: opacity 0.25s cubic-bezier(0.4,0,0.2,1),
+                transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  #chatWidget.open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: all;
+  }
+
+  /* ── Widget header ── */
+  .w-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 14px 18px;
+    background: var(--w-surface);
+    border-bottom: 1px solid var(--w-border);
+    flex-shrink: 0;
+    gap: 10px;
+  }
+
+  .w-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .w-logo {
+    width: 30px; height: 30px;
+    background: var(--w-accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .w-logo svg { width: 16px; height: 16px; }
+
+  .w-title-wrap { min-width: 0; }
+
+  .w-title {
+    font-family: var(--w-font-serif);
+    font-style: italic;
+    font-size: 15px;
+    color: var(--w-text);
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+  }
+
+  .w-subtitle {
+    font-size: 11px;
+    color: var(--w-muted);
+    font-family: var(--w-font-mono);
+    white-space: nowrap;
+  }
+
+  .w-header-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .w-icon-btn {
+    width: 30px; height: 30px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    border-radius: 7px;
+    color: var(--w-muted);
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  .w-icon-btn:hover { background: var(--w-surface2); color: var(--w-text); }
+  .w-icon-btn svg { width: 15px; height: 15px; }
+
+  .w-status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--w-accent);
+    box-shadow: 0 0 6px var(--w-accent-glow);
+    animation: wPulse 2.5s infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes wPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  /* ── Messages area ── */
+  .w-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scroll-behavior: smooth;
+  }
+
+  .w-messages::-webkit-scrollbar { width: 3px; }
+  .w-messages::-webkit-scrollbar-track { background: transparent; }
+  .w-messages::-webkit-scrollbar-thumb { background: var(--w-border2); border-radius: 2px; }
+
+  /* ── Welcome state ── */
+  .w-welcome {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px 16px;
+    gap: 14px;
+    animation: wFadeIn 0.4s ease;
+  }
+
+  @keyframes wFadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .w-welcome-icon {
+    width: 48px; height: 48px;
+    background: var(--w-accent-dim);
+    border: 1px solid rgba(200,245,100,0.2);
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+  }
+
+  .w-welcome h2 {
+    font-family: var(--w-font-serif);
+    font-style: italic;
+    font-size: 20px;
+    font-weight: 400;
+    color: var(--w-text);
+    letter-spacing: -0.3px;
+  }
+
+  .w-welcome p {
+    font-size: 13px;
+    color: var(--w-muted);
+    line-height: 1.55;
+    max-width: 260px;
+  }
+
+  .w-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+  }
+
+  .w-chip {
+    background: var(--w-surface);
+    border: 1px solid var(--w-border2);
+    color: var(--w-text);
+    font-size: 12px;
+    font-family: var(--w-font-body);
+    padding: 6px 12px;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+
+  .w-chip:hover {
+    background: var(--w-surface2);
+    border-color: rgba(200,245,100,0.35);
+    transform: translateY(-1px);
+  }
+
+  /* ── Message bubbles ── */
+  .w-msg {
+    display: flex;
+    gap: 8px;
+    animation: wMsgIn 0.25s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  @keyframes wMsgIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .w-msg.user { flex-direction: row-reverse; }
+
+  .w-avatar {
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    font-family: var(--w-font-mono);
+  }
+
+  .w-msg.user .w-avatar {
+    background: var(--w-user-bg);
+    color: var(--w-muted);
+  }
+
+  .w-msg.bot .w-avatar {
+    background: var(--w-accent-dim);
+    color: var(--w-accent);
+    border: 1px solid rgba(200,245,100,0.2);
+  }
+
+  .w-bubble-wrap { min-width: 0; max-width: calc(100% - 40px); }
+
+  .w-bubble {
+    padding: 9px 13px;
+    border-radius: 14px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    word-wrap: break-word;
+  }
+
+  .w-msg.user .w-bubble {
+    background: var(--w-user-bg);
+    color: var(--w-text);
+    border-bottom-right-radius: 4px;
+  }
+
+  .w-msg.bot .w-bubble {
+    background: var(--w-surface);
+    color: var(--w-text);
+    border: 1px solid var(--w-border);
+    border-bottom-left-radius: 4px;
+  }
+
+  .w-sources {
+    margin-top: 7px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .w-cited {
+    font-size: 10.5px;
+    font-family: var(--w-font-mono);
+    padding: 2px 8px;
+    border-radius: 5px;
+    text-decoration: none;
+    transition: opacity 0.15s;
+  }
+
+  .w-cited.web { background: var(--w-tag-web); color: var(--w-tag-web-text); }
+  .w-cited.pdf { background: var(--w-tag-pdf); color: var(--w-tag-pdf-text); }
+  .w-cited:hover { opacity: 0.75; }
+
+  /* ── Typing indicator ── */
+  .w-typing {
+    display: flex;
+    gap: 4px;
+    padding: 4px 2px;
+    align-items: center;
+  }
+
+  .w-typing span {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--w-muted);
+    animation: wDot 1.2s infinite;
+  }
+
+  .w-typing span:nth-child(2) { animation-delay: 0.2s; }
+  .w-typing span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes wDot {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-4px); opacity: 1; }
+  }
+
+  /* ── Input bar ── */
+  .w-input-bar {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--w-border);
+    background: var(--w-surface);
+    flex-shrink: 0;
+  }
+
+  .w-input-wrap {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    background: var(--w-bg);
+    border: 1px solid var(--w-border2);
+    border-radius: 14px;
+    padding: 8px 8px 8px 14px;
+    transition: border-color 0.15s;
+  }
+
+  .w-input-wrap:focus-within {
+    border-color: rgba(200,245,100,0.4);
+  }
+
+  .w-input-wrap textarea {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    resize: none;
+    color: var(--w-text);
+    font-family: var(--w-font-body);
+    font-size: 13.5px;
+    line-height: 1.5;
+    max-height: 100px;
+    min-height: 22px;
+    padding: 0;
+  }
+
+  .w-input-wrap textarea::placeholder { color: var(--w-muted); }
+
+  .w-send {
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    background: var(--w-accent);
+    border: none;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.15s, opacity 0.15s;
+  }
+
+  .w-send:hover { transform: scale(1.06); }
+  .w-send:active { transform: scale(0.94); }
+  .w-send:disabled { opacity: 0.35; cursor: default; transform: none; }
+  .w-send svg { width: 14px; height: 14px; }
+
+  .w-hint {
+    text-align: center;
+    font-size: 10.5px;
+    color: var(--w-muted);
+    font-family: var(--w-font-mono);
+    margin-top: 7px;
+    letter-spacing: 0.2px;
+  }
+
+  /* ── Sources drawer (slides up inside widget) ── */
+  .w-sources-drawer {
+    background: var(--w-surface);
+    border-top: 1px solid var(--w-border);
+    overflow: hidden;
+    max-height: 0;
+    transition: max-height 0.3s ease;
+    flex-shrink: 0;
+  }
+
+  .w-sources-drawer.open { max-height: 180px; }
+
+  .w-drawer-inner {
+    padding: 10px 14px 12px;
+    overflow-y: auto;
+    max-height: 180px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .w-drawer-inner::-webkit-scrollbar { width: 3px; }
+  .w-drawer-inner::-webkit-scrollbar-thumb { background: var(--w-border2); border-radius: 2px; }
+
+  .w-drawer-title {
+    font-size: 10px;
+    font-family: var(--w-font-mono);
+    letter-spacing: 1px;
+    color: var(--w-muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .w-drawer-item {
+    background: var(--w-surface2);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 11px;
+    color: var(--w-text);
+    line-height: 1.4;
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+  }
+
+  .w-drawer-type {
+    font-family: var(--w-font-mono);
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-top: 1px;
+    flex-shrink: 0;
+    text-transform: uppercase;
+  }
+
+  .w-drawer-type.web { background: var(--w-tag-web); color: var(--w-tag-web-text); }
+  .w-drawer-type.pdf { background: var(--w-tag-pdf); color: var(--w-tag-pdf-text); }
+
+  .w-drawer-url {
+    word-break: break-all;
+    flex: 1;
+  }
+
+  /* ── Config popover ── */
+  .w-config-panel {
+    position: absolute;
+    bottom: 100px;
+    right: 28px;
+    z-index: 10000;
+    width: 320px;
+    background: var(--w-surface);
+    border: 1px solid var(--w-border2);
+    border-radius: 16px;
+    box-shadow: var(--w-shadow);
+    padding: 20px;
+    font-family: var(--w-font-body);
+
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.25s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  .w-config-panel.open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: all;
+  }
+
+  .w-config-panel h3 {
+    font-family: var(--w-font-serif);
+    font-style: italic;
+    font-size: 16px;
+    font-weight: 400;
+    color: var(--w-text);
+    margin-bottom: 14px;
+  }
+
+  .w-field { margin-bottom: 12px; }
+
+  .w-field label {
+    display: block;
+    font-size: 10px;
+    font-family: var(--w-font-mono);
+    letter-spacing: 1px;
+    color: var(--w-muted);
+    text-transform: uppercase;
+    margin-bottom: 5px;
+  }
+
+  .w-field input {
+    width: 100%;
+    background: var(--w-bg);
+    border: 1px solid var(--w-border2);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--w-text);
+    font-family: var(--w-font-mono);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.15s;
+    box-sizing: border-box;
+  }
+
+  .w-field input:focus { border-color: rgba(200,245,100,0.4); }
+
+  .w-config-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 16px;
+  }
+
+  .w-btn-ghost {
+    background: none;
+    border: 1px solid var(--w-border2);
+    color: var(--w-muted);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: var(--w-font-body);
+    transition: all 0.15s;
+  }
+
+  .w-btn-ghost:hover { background: var(--w-surface2); color: var(--w-text); }
+
+  .w-btn-primary {
+    background: var(--w-accent);
+    border: none;
+    color: #0e0e10;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: var(--w-font-body);
+    font-weight: 500;
+    transition: transform 0.15s, opacity 0.15s;
+  }
+
+  .w-btn-primary:hover { opacity: 0.9; transform: scale(1.02); }
+
+  .w-error { color: #f58080; font-size: 12px; }
+
+  /* Responsive — narrow screens */
+  @media (max-width: 480px) {
+    #chatWidget {
+      right: 12px;
+      left: 12px;
+      width: auto;
+      bottom: 88px;
+    }
+
+    #chatLauncher {
+      right: 16px;
+      bottom: 20px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- ─────────────────────────────────────
+     Your existing page content here
+────────────────────────────────────── -->
+<div class="page-demo">
+  <h1>Montclair State University</h1>
+  <h2 style="font-size:20px;font-weight:400;color:#555;margin-bottom:24px;">Human Resources</h2>
+  <p>Welcome to the HR portal. Find information about benefits, policies, onboarding, and more. Use the chat widget in the bottom-right corner to ask questions about your HR knowledge base.</p>
+  <hr>
+  <div class="demo-note">
+    <strong>💬 Chat widget demo</strong> — Click the <strong>green button</strong> in the bottom-right corner to open the RAG chatbot. It connects to your local server at <code>http://localhost:8000</code>.
+    Use <strong>⚙</strong> inside the widget to change the API URL or session ID.
+  </div>
+</div>
+
+<!-- ─────────────────────────────────────
+     CHAT WIDGET — copy from here down
+────────────────────────────────────── -->
+
+<!-- Launcher button -->
+<button id="chatLauncher" onclick="toggleWidget()" title="Ask a question">
+  <!-- Chat icon -->
+  <svg class="icon-chat" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M11 3C6.58 3 3 6.25 3 10.25c0 1.96.84 3.74 2.2 5.07L4.5 18.5l3.6-1.5A8.3 8.3 0 0011 17.5c4.42 0 8-3.25 8-7.25S15.42 3 11 3z" fill="#0e0e10" stroke="none"/>
+    <circle cx="7.5" cy="10.5" r="1.2" fill="#c8f564"/>
+    <circle cx="11" cy="10.5" r="1.2" fill="#c8f564"/>
+    <circle cx="14.5" cy="10.5" r="1.2" fill="#c8f564"/>
+  </svg>
+  <!-- Close icon -->
+  <svg class="icon-close" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M6 6l10 10M16 6L6 16" stroke="#0e0e10" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>
+  <span id="launcherBadge">1</span>
+</button>
+
+<!-- Chat widget window -->
+<div id="chatWidget">
+
+  <!-- Header -->
+  <div class="w-header">
+    <div class="w-header-left">
+      <div class="w-logo">
+        <svg viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="3" width="7" height="7" rx="2" fill="#0e0e10"/>
+          <rect x="12" y="3" width="7" height="7" rx="2" fill="#0e0e10"/>
+          <rect x="3" y="12" width="7" height="7" rx="2" fill="#0e0e10"/>
+          <circle cx="15.5" cy="15.5" r="3.5" fill="#0e0e10"/>
+        </svg>
+      </div>
+      <div class="w-title-wrap">
+        <div class="w-title">HR<em> Nanban</em></div>
+        <div class="w-subtitle">RAG · Knowledge Base</div>
+      </div>
+    </div>
+    <div class="w-header-right">
+      <div class="w-status-dot" id="wStatusDot" title="Server status"></div>
+      <!-- Sources toggle -->
+      <button class="w-icon-btn" onclick="toggleDrawer()" title="Sources">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M2 4h12M2 8h8M2 12h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <!-- Config -->
+      <button class="w-icon-btn" onclick="toggleConfig()" title="Settings">
+        <svg viewBox="0 0 16 16" fill="none">
+          <circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.42 1.42M11.53 11.53l1.42 1.42M3.05 12.95l1.42-1.42M11.53 4.47l1.42-1.42" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <!-- Clear -->
+      <button class="w-icon-btn" onclick="clearWidget()" title="Clear chat">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M3 4h10M5 4V3h6v1M6 7v5M10 7v5M4 4l.7 8h6.6L12 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Messages -->
+  <div class="w-messages" id="wMessages">
+    <!-- Welcome state -->
+    <div class="w-welcome" id="wWelcome">
+      <div class="w-welcome-icon">🔍</div>
+      <h2>Ask your knowledge base</h2>
+      <p>I've indexed your PDFs and websites. Ask me anything.</p>
+      <div class="w-chips">
+        <button class="w-chip" onclick="wSendChip(this)">Benefits overview</button>
+        <button class="w-chip" onclick="wSendChip(this)">Vacation policy</button>
+        <button class="w-chip" onclick="wSendChip(this)">Health insurance</button>
+        <button class="w-chip" onclick="wSendChip(this)">What sources are available?</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sources drawer -->
+  <div class="w-sources-drawer" id="wDrawer">
+    <div class="w-drawer-inner" id="wDrawerInner">
+      <div class="w-drawer-title">Sources used</div>
+      <div style="font-size:12px;color:#888880;">Ask a question to see sources.</div>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <div class="w-input-bar">
+    <div class="w-input-wrap">
+      <textarea
+        id="wInput"
+        placeholder="Ask anything…"
+        rows="1"
+        onkeydown="wHandleKey(event)"
+        oninput="wAutoResize(this)"
+      ></textarea>
+      <button class="w-send" id="wSendBtn" onclick="wSendMessage()">
+        <svg viewBox="0 0 14 14" fill="none">
+          <path d="M7 12V2M7 2L3 6M7 2l4 4" stroke="#0e0e10" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="w-hint">ENTER to send · SHIFT+ENTER for new line</div>
+  </div>
+
+</div>
+
+<!-- Config popover -->
+<div class="w-config-panel" id="wConfigPanel">
+  <h3>Configuration</h3>
+  <div class="w-field">
+    <label>API Base URL</label>
+    <input type="text" id="wCfgUrl" value="http://localhost:8000" />
+  </div>
+  <div class="w-field">
+    <label>Session ID</label>
+    <input type="text" id="wCfgSession" value="default" />
+  </div>
+  <div class="w-config-actions">
+    <button class="w-btn-ghost" onclick="toggleConfig()">Cancel</button>
+    <button class="w-btn-primary" onclick="wSaveConfig()">Save</button>
+  </div>
+</div>
+
+<script>
+// ── Widget State ──
+let W_API = localStorage.getItem('w_api') || 'http://localhost:8000';
+let W_SESSION = localStorage.getItem('w_session') || 'default';
+let wIsOpen = false;
+let wDrawerOpen = false;
+let wConfigOpen = false;
+let wLoading = false;
+let wHasMessages = false;
+
+// Init config inputs
+document.getElementById('wCfgUrl').value = W_API;
+document.getElementById('wCfgSession').value = W_SESSION;
+
+// ── Toggle Widget ──
+function toggleWidget() {
+  wIsOpen = !wIsOpen;
+  document.getElementById('chatWidget').classList.toggle('open', wIsOpen);
+  document.getElementById('chatLauncher').classList.toggle('open', wIsOpen);
+  // Hide badge when opened
+  if (wIsOpen) {
+    document.getElementById('launcherBadge').classList.remove('visible');
+    setTimeout(() => document.getElementById('wInput').focus(), 300);
+    if (!wHasMessages) wCheckHealth();
+  }
+  // Close config if open
+  if (wConfigOpen) toggleConfig();
+}
+
+// ── Toggle Sources Drawer ──
+function toggleDrawer() {
+  wDrawerOpen = !wDrawerOpen;
+  document.getElementById('wDrawer').classList.toggle('open', wDrawerOpen);
+}
+
+// ── Toggle Config ──
+function toggleConfig() {
+  wConfigOpen = !wConfigOpen;
+  document.getElementById('wConfigPanel').classList.toggle('open', wConfigOpen);
+}
+
+function wSaveConfig() {
+  W_API = document.getElementById('wCfgUrl').value.trim().replace(/\/$/, '');
+  W_SESSION = document.getElementById('wCfgSession').value.trim() || 'default';
+  localStorage.setItem('w_api', W_API);
+  localStorage.setItem('w_session', W_SESSION);
+  toggleConfig();
+  wCheckHealth();
+}
+
+// ── Health check ──
+async function wCheckHealth() {
+  const dot = document.getElementById('wStatusDot');
+  try {
+    const r = await fetch(`${W_API}/health`, { signal: AbortSignal.timeout(3000) });
+    const ok = r.ok;
+    dot.style.background = ok ? 'var(--w-accent)' : '#f58080';
+    dot.style.boxShadow = ok ? '0 0 6px var(--w-accent-glow)' : '0 0 6px rgba(245,128,128,0.3)';
+  } catch {
+    dot.style.background = '#666';
+    dot.style.boxShadow = 'none';
+  }
+}
+
+// ── Helpers ──
+function wEsc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+function wFormat(text) {
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')
+    .replace(/`([^`]+)`/g,'<code style="background:rgba(255,255,255,0.08);padding:1px 5px;border-radius:4px;font-family:var(--w-font-mono);font-size:12px;">$1</code>')
+    .replace(/\n/g,'<br>');
+}
+
+function wAutoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+}
+
+function wHandleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    wSendMessage();
+  }
+}
+
+function wSendChip(btn) {
+  document.getElementById('wInput').value = btn.textContent;
+  wSendMessage();
+}
+
+// ── Append message ──
+function wAppendMessage(role, html, sources = []) {
+  const msgs = document.getElementById('wMessages');
+  const welcome = document.getElementById('wWelcome');
+
+  if (!wHasMessages) {
+    welcome.remove();
+    wHasMessages = true;
+  }
+
+  const div = document.createElement('div');
+  div.className = `w-msg ${role}`;
+
+  const avatar = role === 'user' ? 'U' : '✦';
+  const sourcesHtml = sources.length
+    ? `<div class="w-sources">${sources.map(s => {
+        const cls = s.doc_type === 'pdf' ? 'pdf' : 'web';
+        const icon = cls === 'pdf' ? '⬡' : '⬢';
+        const short = s.source.length > 28 ? '…' + s.source.slice(-26) : s.source;
+        const href = cls === 'web' ? `href="${s.source}" target="_blank"` : '';
+        return `<a class="w-cited ${cls}" ${href}>${icon} ${short}</a>`;
+      }).join('')}</div>`
+    : '';
+
+  div.innerHTML = `
+    <div class="w-avatar">${avatar}</div>
+    <div class="w-bubble-wrap">
+      <div class="w-bubble">${html}</div>
+      ${sourcesHtml}
+    </div>
+  `;
+
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  return div;
+}
+
+// ── Typing indicator ──
+function wAddTyping() {
+  return wAppendMessage('bot', `<div class="w-typing"><span></span><span></span><span></span></div>`);
+}
+
+// ── Update sources drawer ──
+function wUpdateDrawer(sources) {
+  if (!sources.length) return;
+  const inner = document.getElementById('wDrawerInner');
+  inner.innerHTML = `<div class="w-drawer-title">Sources used (${sources.length})</div>`;
+  sources.forEach(s => {
+    const cls = s.doc_type === 'pdf' ? 'pdf' : 'web';
+    const item = document.createElement('div');
+    item.className = 'w-drawer-item';
+    item.innerHTML = `
+      <span class="w-drawer-type ${cls}">${cls}</span>
+      <span class="w-drawer-url">${s.source}</span>
+    `;
+    inner.appendChild(item);
+  });
+  // Auto-open drawer on first answer
+  if (!wDrawerOpen) {
+    wDrawerOpen = true;
+    document.getElementById('wDrawer').classList.add('open');
+  }
+}
+
+// ── Send message ──
+async function wSendMessage() {
+  const input = document.getElementById('wInput');
+  const question = input.value.trim();
+  if (!question || wLoading) return;
+
+  wLoading = true;
+  document.getElementById('wSendBtn').disabled = true;
+  input.value = '';
+  input.style.height = 'auto';
+
+  wAppendMessage('user', wEsc(question));
+  const typing = wAddTyping();
+
+  try {
+    const res = await fetch(`${W_API}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, session_id: W_SESSION }),
+    });
+
+    typing.remove();
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      wAppendMessage('bot', `<span class="w-error">Error ${res.status}: ${err.detail || 'Unknown error'}</span>`);
+      return;
+    }
+
+    const data = await res.json();
+    wAppendMessage('bot', wFormat(data.answer), data.sources || []);
+    wUpdateDrawer(data.sources || []);
+
+  } catch {
+    typing.remove();
+    wAppendMessage('bot', `<span class="w-error">Can't reach API at <code>${W_API}</code>. Is the server running?</span>`);
+  } finally {
+    wLoading = false;
+    document.getElementById('wSendBtn').disabled = false;
+    document.getElementById('wInput').focus();
+  }
+}
+
+// ── Clear chat ──
+async function clearWidget() {
+  await fetch(`${W_API}/session/${W_SESSION}`, { method: 'DELETE' }).catch(() => {});
+  const msgs = document.getElementById('wMessages');
+  msgs.innerHTML = `
+    <div class="w-welcome" id="wWelcome">
+      <div class="w-welcome-icon">🔍</div>
+      <h2>Ask your knowledge base</h2>
+      <p>I've indexed your PDFs and websites. Ask me anything.</p>
+      <div class="w-chips">
+        <button class="w-chip" onclick="wSendChip(this)">Benefits overview</button>
+        <button class="w-chip" onclick="wSendChip(this)">Vacation policy</button>
+        <button class="w-chip" onclick="wSendChip(this)">Health insurance</button>
+        <button class="w-chip" onclick="wSendChip(this)">What sources are available?</button>
+      </div>
+    </div>
+  `;
+  wHasMessages = false;
+  document.getElementById('wDrawerInner').innerHTML = `
+    <div class="w-drawer-title">Sources used</div>
+    <div style="font-size:12px;color:#888880;">Ask a question to see sources.</div>
+  `;
+}
+
+// ── Show badge after 2s to invite engagement ──
+setTimeout(() => {
+  if (!wIsOpen) {
+    document.getElementById('launcherBadge').classList.add('visible');
+  }
+}, 2000);
+
+// Close config on outside click
+document.addEventListener('click', (e) => {
+  if (wConfigOpen &&
+      !document.getElementById('wConfigPanel').contains(e.target) &&
+      !e.target.closest('.w-icon-btn')) {
+    toggleConfig();
+  }
+});
+</script>
+
+</body>
+</html>
